@@ -1,0 +1,13 @@
+#!name=iReloc Anti-Snapback
+#!desc=Block Apple Wi-Fi/Cell location verification domains (gs-loc) without breaking Apple Maps.
+
+Rules
+- domain_suffix
+    match: gs-loc.apple.com
+    policy: REJECT
+- domain_suffix
+    match: gs-loc-cn.apple.com
+    policy: REJECT
+- domain_keyword
+    match: gs-loc
+    policy: REJECT
