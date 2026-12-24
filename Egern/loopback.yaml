@@ -1,0 +1,60 @@
+# ============================================================
+# Egern 本地回环配置（双节点 / 纯 Egern 自建，不依赖 SideStore）
+# 原理：A 是客户端，B 是服务端，两端都在 Egern 内，密钥为自生成的两套
+# 适用：Egern 2026-12-21 TF 版起（WireGuard 多对等节点 / 接受入站 / 监听端口 / 直通端口）
+# 用法：整段复制进 Egern 配置文件；已有配置的只需合并 proxies / rules / 路由三部分
+# ============================================================
+
+# ---------- 1. 虚拟接口路由（关键） ----------
+# 排除路由里不能出现 10.0.0.0/8（它会盖住 10.7.0.0/24，导致回环完全失效）
+# 如果你的配置里已有 vif_excluded_routes，把其中的 10.0.0.0/8 删掉即可
+vif_excluded_routes:
+  - 100.64.0.0/10
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+
+# 更具体的包含路由优先于排除路由，显式把 10.7.0.0/24 送进虚拟网卡
+vif_included_routes:
+  - 10.7.0.0/24
+
+# ---------- 2. 节点 ----------
+proxies:
+  # A：客户端，主动连本机 51820（即 B 的监听端口）
+  - wireguard:
+      name: Loopback-WG-A
+      peers:
+        - public_key: 7KT6PH4PEaYDfUSucgtRjtn+hkjaKvRxdWnP0EtErkw=   # B 的公钥
+          endpoint: 127.0.0.1:51820
+          allowed_ips:
+            - 10.7.0.1/32
+          keepalive_interval: 25
+      accept_incoming: false
+      private_key: eGz9JjkhX67lFb+PreAfFntwaodu3kV/w30vutHUD38=     # A 的私钥
+      local_ipv4: 10.7.0.2
+      mtu: 1280
+      keepalive_interval: 25
+
+  # B：服务端，监听 51820 接受 A 的握手；入站流量按直通端口交给系统
+  - wireguard:
+      name: Loopback-WG-B
+      peers:
+        - public_key: myMgBN/p5IKKUjXUlwCZAVXj63HVMzKC6yoOZEppghw=   # A 的公钥
+          allowed_ips:
+            - 10.7.0.2/32
+      listen_port: 51820
+      accept_incoming: true
+      peer_passthrough_ports: 5900-5909,49152-65535
+      private_key: gE2DPZm5MO82ZQMQaJQNMwkkzBUdchwhSxG795fBmmQ=     # B 的私钥
+      local_ipv4: 10.7.0.1
+      mtu: 1280
+
+# ---------- 3. 规则（放最靠前，原有规则接在这两条后面） ----------
+rules:
+  - ip_cidr:
+      match: 10.7.0.1/32
+      policy: Loopback-WG-A
+      no_resolve: true
+  - ip_cidr:
+      match: 10.7.0.2/32
+      policy: Loopback-WG-B
+      no_resolve: true
